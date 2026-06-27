@@ -1,0 +1,119 @@
+name: Build ModMenu
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-deb:
+    name: Build .deb (Theos)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Theos
+        run: |
+          git clone --recursive https://github.com/theos/theos.git ${{ github.workspace }}/theos
+    
+      - name: Build .deb
+        working-directory: ModMenuTweak
+        run: |
+            export THEOS=${{ github.workspace }}/theos
+            export PATH=$THEOS/bin:$PATH
+
+            brew install ldid
+
+            export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+            make package FINALPACKAGE=1
+
+      - name: Upload .deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: ModMenu-deb
+          path: ModMenuTweak/debs/*.deb
+
+  build-dylib:
+    name: Build .dylib
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compile .dylib
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          mkdir -p output
+
+          clang++ -arch arm64 -isysroot "$SDK" \
+            -fobjc-arc \
+            -framework UIKit \
+            -framework Foundation \
+            -miphoneos-version-min=14.0 \
+            -dynamiclib \
+            -install_name @rpath/ModMenu.dylib \
+            ModMenuTweak/ModMenuUI.mm \
+            ModMenuTweak/XigncodePatcher.mm \
+            ModMenuTweak/fishhook.c \
+            -o output/ModMenu.dylib
+
+      - name: Upload .dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: ModMenu-dylib
+          path: output/ModMenu.dylib
+
+  build-framework:
+    name: Build .framework
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compile Framework
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          mkdir -p ModMenuFramework/build
+          clang++ -arch arm64 -isysroot $SDK \
+            -fobjc-arc -fmodules \
+            -framework UIKit \
+            -framework Foundation \
+            -framework CoreGraphics \
+            -miphoneos-version-min=14.0 \
+            -dynamiclib \
+            -install_name @rpath/ModMenuFramework.framework/ModMenuFramework \
+            ModMenuTweak/ModMenuUI.mm \
+            ModMenuFramework/ModMenuFramework.m \
+            -o ModMenuFramework/build/ModMenuFramework
+
+      - name: Package Framework
+        run: |
+          OUT=ModMenuFramework/build
+          mkdir -p $OUT/ModMenuFramework.framework/Headers
+          cp $OUT/ModMenuFramework $OUT/ModMenuFramework.framework/ModMenuFramework
+          cp ModMenuFramework/ModMenuFramework.h \
+             $OUT/ModMenuFramework.framework/Headers/
+
+          # Info.plist 추가 (필수)
+          cat > $OUT/ModMenuFramework.framework/Info.plist << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>ModMenuFramework</string>
+            <key>CFBundleIdentifier</key><string>com.you.modmenuframework</string>
+            <key>CFBundleVersion</key><string>1.0</string>
+            <key>CFBundlePackageType</key><string>FMWK</string>
+            <key>MinimumOSVersion</key><string>14.0</string>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Upload .framework
+        uses: actions/upload-artifact@v4
+        with:
+          name: ModMenuFramework.framework
+          path: ModMenuFramework/build/ModMenuFramework.framework
+          if-no-files-found: error
