@@ -64,9 +64,10 @@ static ssize_t fake_recv(int sockfd, void *buf, size_t len, int flags) {
     // 2. Dobby 메모리 후킹 적용 (libil2cpp 기반)
     void* handle = dlopen("libil2cpp.so", RTLD_NOW);
     if (handle) {
-        uintptr_t base = (uintptr_t)dlsym(handle, "_init"); // 혹은 실제 베이스 주소 획득 로직
-        // 이미지에서 확인한 0x15DEC 오프셋 적용
+        // __attribute__((unused))를 추가하여 컴파일러의 경고를 방지
+        uintptr_t base __attribute__((unused)) = (uintptr_t)handle; 
         uintptr_t target = (uintptr_t)handle + 0x15DEC; 
+        
         DobbyHook((void*)target, (void*)hooked_integrity_check, (void**)&orig_integrity_check);
         dlclose(handle);
     }
