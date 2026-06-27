@@ -1,0 +1,9 @@
+Package: com.you.modmenu
+Name: Mod Menu
+Version: 1.0
+Architecture: iphoneos-arm64
+Description: iOS Style Mod Menu Tweak
+Author: You
+Section: Tweaks
+Depends: mobilesubstrate
+Filter: { Bundles: [ net.kernys.aooni ] }
